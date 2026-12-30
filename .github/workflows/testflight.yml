@@ -1,0 +1,139 @@
+name: WokVerse - Upload TestFlight
+run-name: "${{ inputs.operation }} · WokVerse"
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "diagnose checks Apple IDs/ASC + cert; bootstrap prepares profile; release signs and uploads to TestFlight"
+        type: choice
+        required: true
+        default: release
+        options: [diagnose, bootstrap, release]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wokverse-testflight
+  cancel-in-progress: false
+
+jobs:
+  ship:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    name: Validate, sign and upload WokVerse
+    runs-on: macos-15
+    timeout-minutes: 75
+    env:
+      RELEASE_OPERATION: ${{ inputs.operation }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+      MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD_NEXT }}
+      SIGNING_CERTIFICATE_ID: ${{ secrets.SIGNING_CERTIFICATE_ID }}
+      SIGNING_STORE_URL: ${{ secrets.SIGNING_STORE_URL }}
+      FASTLANE_SKIP_UPDATE_CHECK: "1"
+      FASTLANE_HIDE_CHANGELOG: "1"
+      FASTLANE_OPT_OUT_USAGE: "1"
+    steps:
+      - name: Checkout approved main source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Reject secret-shaped files
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git ls-files | grep -E '\.(p8|p12|mobileprovision|cer|pem|env)$'; then
+            echo "Refusing to run with key or profile files in the repository."
+            exit 1
+          fi
+
+      - name: Prepare Apple API key
+        run: python3 ci/prepare_credentials.py
+
+      - name: Prepare read-only SSH access to private signing store
+        shell: bash
+        env:
+          SIGNING_DEPLOY_KEY: ${{ secrets.SIGNING_DEPLOY_KEY }}
+          SIGNING_STORE_URL: ${{ secrets.SIGNING_STORE_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$SIGNING_STORE_URL" ]]; then
+            echo "::add-mask::$SIGNING_STORE_URL"
+          fi
+          if [[ -n "$SIGNING_DEPLOY_KEY" ]]; then
+            mkdir -p "$HOME/.ssh"
+            chmod 700 "$HOME/.ssh"
+            printf '%s\n' "$SIGNING_DEPLOY_KEY" | tr -d '\r' > "$HOME/.ssh/wokverse_signing"
+            chmod 600 "$HOME/.ssh/wokverse_signing"
+            echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' >> "$HOME/.ssh/known_hosts"
+            printf 'Host github.com\n  IdentityFile ~/.ssh/wokverse_signing\n  IdentitiesOnly yes\n' >> "$HOME/.ssh/config"
+          fi
+
+      - name: Select Xcode 26.x and show SDKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          XCODE_APP="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -z "$XCODE_APP" ]]; then
+            ls -la /Applications | grep Xcode || true
+            echo "No Xcode 26.x found on runner" >&2
+            exit 1
+          fi
+          echo "Selecting $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP"
+          echo "DEVELOPER_DIR=$XCODE_APP/Contents/Developer" >> "$GITHUB_ENV"
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Set up Ruby and pinned fastlane
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+
+      - name: Validate fastlane syntax, icon, and 9-language catalogs
+        run: |
+          set -euo pipefail
+          ruby -c fastlane/Fastfile
+          python3 ci/validate_assets.py
+          python3 ci/validate_localization.py
+
+      - name: Generate Xcode project
+        if: inputs.operation == 'release'
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen generate --spec project.yml
+
+      - name: Run Fastlane operation
+        timeout-minutes: 55
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/logs
+          bundle exec fastlane ios "${{ inputs.operation }}" 2>&1 | tee build/logs/release.log
+
+      - name: Keep IPA and non-sensitive diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WokVerse-TestFlight-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            build/ios/ipa/*.ipa
+            build/logs/**
+            build/release-result.json
+            fastlane/report.xml
+            ci/app-icon.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Clean temporary signing credentials
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/WokVerse-ASC.p8" "$HOME/.ssh/wokverse_signing"
+          rm -rf "$RUNNER_TEMP/wokverse-profiles"
+          security delete-keychain fastlane_tmp_keychain >/dev/null 2>&1 || true

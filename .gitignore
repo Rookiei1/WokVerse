@@ -1,0 +1,16 @@
+WokVerse.xcodeproj/
+build/
+DerivedData/
+.DS_Store
+*.p8
+*.p12
+*.mobileprovision
+*.cer
+*.pem
+*.env
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots
+fastlane/test_output
+__pycache__/
+*.pyc

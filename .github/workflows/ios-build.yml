@@ -1,0 +1,159 @@
+name: WokVerse - iOS Build & Tests
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "ci/release-trigger.txt"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wokverse-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build, Unit Tests, 9-Language & Icon Checks
+    runs-on: macos-15
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate approved App Icon
+        run: python3 ci/validate_assets.py
+
+      - name: Validate 9-language catalogs and PrivacyInfo
+        run: python3 ci/validate_localization.py
+
+      - name: Select Xcode 26.x and show SDKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          XCODE_APP="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          if [[ -z "$XCODE_APP" ]]; then
+            XCODE_APP="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          echo "Selecting $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP"
+          echo "DEVELOPER_DIR=$XCODE_APP/Contents/Developer" >> "$GITHUB_ENV"
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Validate fastlane syntax
+        run: ruby -c fastlane/Fastfile
+
+      - name: Install XcodeGen
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Verify effective Release version and application identity
+        run: >-
+          python3 ci/read_release_settings.py
+          --project WokVerse.xcodeproj --scheme WokVerse --target WokVerse
+          --bundle-id com.rookiei1.wokverse --team-id NGV55K28X8
+
+      - name: Select available iPhone simulator
+        id: simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available --json > "$RUNNER_TEMP/wokverse-simulators.json"
+          python3 - <<'PY'
+          import json, os
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "wokverse-simulators.json")) as file:
+              devices = json.load(file)["devices"]
+          iphones = [device for runtime, entries in devices.items() if ".iOS-" in runtime
+                     for device in entries if device.get("isAvailable") and device["name"].startswith("iPhone")]
+          if not iphones:
+              raise SystemExit("No available iPhone simulator")
+          preferred = (
+              [d for d in iphones if "Pro Max" in d["name"]]
+              or iphones
+          )
+          device = preferred[0]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as file:
+              file.write("udid=" + device["udid"] + "\n")
+              file.write("name=" + device["name"] + "\n")
+          print("Testing on " + device["name"])
+          PY
+
+      - name: Build and test Release configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/logs
+          xcodebuild test \
+            -project WokVerse.xcodeproj \
+            -scheme WokVerse \
+            -configuration Release \
+            -derivedDataPath build/DerivedData \
+            -destination 'platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}' \
+            -parallel-testing-enabled NO \
+            -resultBundlePath build/Validation.xcresult \
+            CODE_SIGNING_ALLOWED=NO \
+            ENABLE_TESTABILITY=YES \
+            2>&1 | tee build/logs/validation.log
+
+      - name: Verify bundled PrivacyInfo and 9 localizations
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="build/DerivedData/Build/Products/Release-iphonesimulator/WokVerse.app"
+          test -f "$APP/PrivacyInfo.xcprivacy"
+          for locale in en zh-Hans zh-Hant ja ko ar es fr de; do
+            test -d "$APP/${locale}.lproj"
+          done
+          echo "Verified PrivacyInfo.xcprivacy and all 9 .lproj bundles in $APP"
+
+      - name: Capture simulator screenshots (en, zh-Hans, ar RTL)
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          UDID="${{ steps.simulator.outputs.udid }}"
+          APP="build/DerivedData/Build/Products/Release-iphonesimulator/WokVerse.app"
+          mkdir -p build/screenshots
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override \
+            --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+          xcrun simctl install "$UDID" "$APP"
+          capture() {
+            local tag="$1" lang="$2" locale="$3"
+            xcrun simctl terminate "$UDID" com.rookiei1.wokverse || true
+            xcrun simctl launch "$UDID" com.rookiei1.wokverse \
+              -AppleLanguages "($lang)" -AppleLocale "$locale"
+            sleep 4
+            xcrun simctl io "$UDID" screenshot "build/screenshots/${tag}.png"
+          }
+          capture "01-wokverse-en" "en" "en_US"
+          capture "02-wokverse-zh-Hans" "zh-Hans" "zh_Hans_CN"
+          capture "03-wokverse-ar-rtl" "ar" "ar_SA"
+          xcrun simctl shutdown "$UDID" || true
+          ls -lh build/screenshots
+
+      - name: Retain validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WokVerse-validation-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            build/Validation.xcresult
+            build/logs/validation.log
+            build/screenshots/**
+            ci/app-icon.json
+          if-no-files-found: ignore
+          retention-days: 7

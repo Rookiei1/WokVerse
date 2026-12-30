@@ -1,0 +1,190 @@
+require "shellwords"
+require "json"
+require "fileutils"
+require "tmpdir"
+
+default_platform(:ios)
+
+ROOT_PATH = ENV.fetch("GITHUB_WORKSPACE") { File.expand_path("..", __dir__) }
+APP_BUNDLE_ID = "com.rookiei1.wokverse"
+APP_TARGET = "WokVerse"
+PROJECT_PATH = "WokVerse.xcodeproj"
+SCHEME = "WokVerse"
+TEAM_ID = "NGV55K28X8"
+DEFAULT_CERT_ID = "WUS3HDT696"
+MATCH_BRANCH = "signing-assets-v2"
+
+def append_summary(text)
+  path = ENV["GITHUB_STEP_SUMMARY"]
+  File.open(path, "a") { |file| file.puts(text) } unless path.to_s.empty?
+end
+
+def apple_api
+  ensure_env_vars(env_vars: ["ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_PATH"])
+  app_store_connect_api_key(
+    key_id: ENV.fetch("ASC_KEY_ID"),
+    issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+    key_filepath: ENV.fetch("ASC_KEY_PATH"),
+    duration: 1200,
+    in_house: false
+  )
+end
+
+def certificate_id
+  id = ENV["SIGNING_CERTIFICATE_ID"].to_s.strip
+  id.empty? ? DEFAULT_CERT_ID : id
+end
+
+platform :ios do
+  private_lane :install_existing_identity do |options|
+    ensure_env_vars(env_vars: ["MATCH_PASSWORD", "SIGNING_STORE_URL"])
+    api_key = options.fetch(:api_key)
+    cert_id = certificate_id
+    remote = Spaceship::ConnectAPI::Certificate.all(
+      filter: { certificateType: "DISTRIBUTION,IOS_DISTRIBUTION" }
+    ).find { |item| item.id == cert_id }
+    UI.user_error!("Existing Distribution certificate #{cert_id} is unavailable in Team #{TEAM_ID}") if remote.nil?
+
+    setup_ci(timeout: 0) if ENV["CI"]
+    ENV["MATCH_READONLY"] = "true"
+    match(
+      type: "appstore",
+      platform: "ios",
+      app_identifier: APP_BUNDLE_ID,
+      api_key: api_key,
+      git_url: ENV.fetch("SIGNING_STORE_URL"),
+      git_branch: MATCH_BRANCH,
+      clone_branch_directly: true,
+      readonly: true,
+      certificate_id: cert_id,
+      skip_provisioning_profiles: true,
+      renew_expired_certs: false,
+      keychain_name: ENV.fetch("MATCH_KEYCHAIN_NAME", "login.keychain"),
+      keychain_password: ENV.fetch("MATCH_KEYCHAIN_PASSWORD", ""),
+      skip_docs: true
+    )
+    identities = sh("security find-identity -v -p codesigning")
+    UI.user_error!("Saved Distribution identity was not installed") unless identities.include?("Apple Distribution")
+    append_summary("- Reused Distribution certificate `#{cert_id}` (Team `#{TEAM_ID}`). No certificate was created or revoked.")
+  end
+
+  private_lane :fetch_appstore_profile do |options|
+    api_key = options.fetch(:api_key)
+    cert_id = certificate_id
+    profile_dir = File.join(ENV.fetch("RUNNER_TEMP", Dir.tmpdir), "wokverse-profiles")
+    FileUtils.mkdir_p(profile_dir, mode: 0o700)
+
+    get_provisioning_profile(
+      api_key: api_key,
+      app_identifier: APP_BUNDLE_ID,
+      platform: "ios",
+      cert_id: cert_id,
+      force: false,
+      skip_certificate_verification: false,
+      skip_install: false,
+      output_path: profile_dir,
+      filename: "WokVerse.mobileprovision"
+    )
+    profile_name = lane_context[SharedValues::SIGH_NAME]
+    UI.user_error!("Could not resolve App Store provisioning profile for #{APP_BUNDLE_ID}") if profile_name.to_s.empty?
+    append_summary("- App Store profile ready: `#{profile_name}`")
+    profile_name
+  end
+
+  desc "Read-only checks of existing Apple application and signing records"
+  lane :diagnose do
+    api_key = apple_api
+    cert_id = certificate_id
+    certificate = Spaceship::ConnectAPI::Certificate.all(
+      filter: { certificateType: "DISTRIBUTION,IOS_DISTRIBUTION" }
+    ).find { |item| item.id == cert_id }
+    UI.user_error!("Existing Distribution certificate #{cert_id} is unavailable") if certificate.nil?
+    UI.user_error!("Apple Developer Bundle ID missing: #{APP_BUNDLE_ID}") if Spaceship::ConnectAPI::BundleId.find(APP_BUNDLE_ID).nil?
+    UI.user_error!("Create the App Store Connect app record for #{APP_BUNDLE_ID} before uploading") if Spaceship::ConnectAPI::App.find(APP_BUNDLE_ID).nil?
+    install_existing_identity(api_key: api_key) unless ENV["SIGNING_STORE_URL"].to_s.empty?
+    append_summary("- Existing certificate (`#{cert_id}`), Bundle ID (`#{APP_BUNDLE_ID}`) and App Store Connect app verified.")
+  end
+
+  desc "Prepare App Store provisioning profile for WokVerse using the existing Distribution certificate"
+  lane :bootstrap do
+    diagnose
+    api_key = apple_api
+    install_existing_identity(api_key: api_key)
+    fetch_appstore_profile(api_key: api_key)
+    append_summary("- WokVerse App Store profile prepared using existing certificate `#{certificate_id}`.")
+  end
+
+  desc "Use saved signing assets, verify the IPA, then upload to TestFlight"
+  lane :release do
+    settings_arguments = [
+      File.join(ROOT_PATH, "ci", "read_release_settings.py"),
+      "--project", File.join(ROOT_PATH, PROJECT_PATH),
+      "--scheme", SCHEME, "--target", APP_TARGET,
+      "--bundle-id", APP_BUNDLE_ID, "--team-id", TEAM_ID
+    ].map(&:shellescape).join(" ")
+    version = JSON.parse(sh("python3 #{settings_arguments}")).fetch("version")
+
+    api_key = apple_api
+    install_existing_identity(api_key: api_key)
+    profile_name = fetch_appstore_profile(api_key: api_key)
+
+    latest = latest_testflight_build_number(
+      api_key: api_key,
+      app_identifier: APP_BUNDLE_ID,
+      version: version,
+      initial_build_number: 0
+    )
+    floor = 1000 + ENV.fetch("GITHUB_RUN_NUMBER", "1").to_i * 100 + ENV.fetch("GITHUB_RUN_ATTEMPT", "1").to_i
+    build_number = [latest.to_i + 1, floor].max
+    xcargs = {
+      "DEVELOPMENT_TEAM" => TEAM_ID,
+      "CURRENT_PROJECT_VERSION" => build_number.to_s,
+      "CODE_SIGN_STYLE" => "Manual",
+      "CODE_SIGN_IDENTITY" => "Apple Distribution",
+      "PROVISIONING_PROFILE_SPECIFIER" => profile_name
+    }.map { |key, value| "#{key}=#{value.shellescape}" }.join(" ")
+
+    build_app(
+      project: PROJECT_PATH,
+      scheme: SCHEME,
+      configuration: "Release",
+      clean: true,
+      export_method: "app-store",
+      archive_path: "build/WokVerse.xcarchive",
+      output_directory: "build/ios/ipa",
+      output_name: "WokVerse.ipa",
+      buildlog_path: "build/logs",
+      skip_profile_detection: true,
+      xcargs: xcargs,
+      export_options: {
+        signingStyle: "manual",
+        signingCertificate: "Apple Distribution",
+        teamID: TEAM_ID,
+        provisioningProfiles: { APP_BUNDLE_ID => profile_name },
+        manageAppVersionAndBuildNumber: false
+      }
+    )
+
+    arguments = [TEAM_ID, APP_BUNDLE_ID, version, build_number.to_s].map(&:shellescape).join(" ")
+    verifier = File.join(ROOT_PATH, "ci", "verify_package.py").shellescape
+    sh("python3 #{verifier} #{arguments}")
+
+    api_key = apple_api
+    upload_to_testflight(
+      api_key: api_key,
+      app_identifier: APP_BUNDLE_ID,
+      ipa: "build/ios/ipa/WokVerse.ipa",
+      skip_waiting_for_build_processing: false
+    )
+    File.write(File.join(ROOT_PATH, "build", "release-result.json"), JSON.pretty_generate({
+      commit: ENV["GITHUB_SHA"], version: version, build: build_number,
+      apple_processing: "completed", testing_groups: "not_changed",
+      signing_branch: MATCH_BRANCH
+    }))
+    append_summary(
+      "### WokVerse uploaded and processed\nVersion #{version}, build #{build_number}.\n" \
+      "Apple processing completed. Existing TestFlight group settings were left as configured.\n" \
+      "Commit: #{ENV['GITHUB_SHA']}."
+    )
+  end
+end
