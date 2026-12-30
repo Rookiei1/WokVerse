@@ -227,7 +227,7 @@ final class WokWorldScene: SKScene, WokWorldCommandHandler {
             face: state.currentMoodFace,
             walkPhase: 0
         )
-        playerNode = SKSpriteNode(texture: pTex, size: CGSize(width: 78, height: 106))
+        playerNode = SKSpriteNode(texture: pTex, size: CGSize(width: 90, height: 122))
         playerNode.anchorPoint = CGPoint(x: 0.5, y: 0.05)
         playerNode.position = CGPoint(x: startX, y: groundY)
         playerNode.zPosition = 80
@@ -347,28 +347,112 @@ final class WokWorldScene: SKScene, WokWorldCommandHandler {
 
         switch location {
         case .apartment:
-            // Cozy studio wall & wood floor
-            let wall = SKSpriteNode(
-                color: state.timeSlot.isDark
-                    ? UIColor(red: 0.20, green: 0.20, blue: 0.26, alpha: 1)
-                    : UIColor(red: 0.94, green: 0.90, blue: 0.82, alpha: 1),
-                size: CGSize(width: w, height: h - groundY)
-            )
+            // Cozy studio wall with subtle vertical paneling & warm wood floor
+            let wallColor = state.timeSlot.isDark
+                ? UIColor(red: 0.18, green: 0.19, blue: 0.26, alpha: 1)
+                : UIColor(red: 0.94, green: 0.90, blue: 0.82, alpha: 1)
+            let wall = SKSpriteNode(color: wallColor, size: CGSize(width: w, height: h - groundY))
             wall.anchorPoint = .zero
             wall.position = CGPoint(x: 0, y: groundY)
             backgroundLayer.addChild(wall)
 
+            // Subtle wallpaper stripes & wainscot trim
+            let stripeColor = state.timeSlot.isDark
+                ? UIColor.white.withAlphaComponent(0.035)
+                : UIColor.black.withAlphaComponent(0.03)
+            for sx in stride(from: CGFloat(18), to: w, by: 44) {
+                let stripe = SKSpriteNode(color: stripeColor, size: CGSize(width: 14, height: h - groundY))
+                stripe.anchorPoint = .zero
+                stripe.position = CGPoint(x: sx, y: groundY)
+                backgroundLayer.addChild(stripe)
+            }
+            let wainscot = SKSpriteNode(
+                color: state.timeSlot.isDark
+                    ? UIColor(red: 0.24, green: 0.25, blue: 0.33, alpha: 1)
+                    : UIColor(red: 0.88, green: 0.83, blue: 0.74, alpha: 1),
+                size: CGSize(width: w, height: 64)
+            )
+            wainscot.anchorPoint = .zero
+            wainscot.position = CGPoint(x: 0, y: groundY)
+            backgroundLayer.addChild(wainscot)
+            let trimLine = SKSpriteNode(color: ink.withAlphaComponent(0.35), size: CGSize(width: w, height: 2))
+            trimLine.anchorPoint = .zero
+            trimLine.position = CGPoint(x: 0, y: groundY + 64)
+            backgroundLayer.addChild(trimLine)
+
+            // Wooden floor + plank lines + cozy rug
             let floor = SKSpriteNode(color: UIColor(red: 0.56, green: 0.42, blue: 0.29, alpha: 1), size: CGSize(width: w, height: groundY))
             floor.anchorPoint = .zero
             backgroundLayer.addChild(floor)
+            for py in stride(from: CGFloat(16), to: groundY, by: 18) {
+                let plank = SKSpriteNode(color: ink.withAlphaComponent(0.18), size: CGSize(width: w, height: 1.5))
+                plank.anchorPoint = .zero
+                plank.position = CGPoint(x: 0, y: py)
+                backgroundLayer.addChild(plank)
+            }
+            let rug = SKShapeNode(rect: CGRect(x: 170, y: groundY * 0.22, width: 170, height: 28), cornerRadius: 10)
+            rug.fillColor = UIColor(red: 0.84, green: 0.44, blue: 0.32, alpha: 0.88)
+            rug.strokeColor = ink
+            rug.lineWidth = 2.0
+            backgroundLayer.addChild(rug)
 
             let baseboard = SKSpriteNode(color: ink, size: CGSize(width: w, height: 3))
             baseboard.anchorPoint = .zero
             baseboard.position = CGPoint(x: 0, y: groundY)
             backgroundLayer.addChild(baseboard)
 
-            // Window showing outside time-of-day sky
-            let winRect = CGRect(x: 225, y: groundY + 115, width: 112, height: 82)
+            // Ceiling Pendant Lamp + Warm Cone Glow
+            let lampCord = SKSpriteNode(color: ink, size: CGSize(width: 2.5, height: 52))
+            lampCord.position = CGPoint(x: 278, y: h - 26)
+            propLayer.addChild(lampCord)
+            let lampShade = SKShapeNode(rect: CGRect(x: 254, y: h - 66, width: 48, height: 20), cornerRadius: 10)
+            lampShade.fillColor = UIColor(red: 0.94, green: 0.62, blue: 0.26, alpha: 1)
+            lampShade.strokeColor = ink
+            lampShade.lineWidth = 2.4
+            propLayer.addChild(lampShade)
+            let lampGlow = SKShapeNode(circleOfRadius: 72)
+            lampGlow.fillColor = UIColor(red: 1.0, green: 0.88, blue: 0.56, alpha: state.timeSlot.isDark ? 0.22 : 0.09)
+            lampGlow.strokeColor = .clear
+            lampGlow.position = CGPoint(x: 278, y: h - 98)
+            propLayer.addChild(lampGlow)
+
+            // Wall Poster ("WOK LIFE") & Wall Clock above Bed
+            let poster = SKShapeNode(rect: CGRect(x: 56, y: groundY + 136, width: 84, height: 102), cornerRadius: 5)
+            poster.fillColor = UIColor(red: 0.98, green: 0.94, blue: 0.84, alpha: 1)
+            poster.strokeColor = ink
+            poster.lineWidth = 2.5
+            propLayer.addChild(poster)
+            let posterSun = SKShapeNode(circleOfRadius: 18)
+            posterSun.fillColor = UIColor(red: 0.94, green: 0.48, blue: 0.24, alpha: 1)
+            posterSun.strokeColor = ink
+            posterSun.lineWidth = 1.8
+            posterSun.position = CGPoint(x: 98, y: groundY + 196)
+            propLayer.addChild(posterSun)
+            let posterTxt = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+            posterTxt.text = "WOK LIFE"
+            posterTxt.fontSize = 11
+            posterTxt.fontColor = ink
+            posterTxt.position = CGPoint(x: 98, y: groundY + 154)
+            propLayer.addChild(posterTxt)
+
+            // Wall Clock
+            let clock = SKShapeNode(circleOfRadius: 18)
+            clock.fillColor = .white
+            clock.strokeColor = ink
+            clock.lineWidth = 2.4
+            clock.position = CGPoint(x: 174, y: groundY + 206)
+            propLayer.addChild(clock)
+            let hand1 = SKSpriteNode(color: ink, size: CGSize(width: 2.2, height: 11))
+            hand1.anchorPoint = CGPoint(x: 0.5, y: 0)
+            hand1.position = clock.position
+            propLayer.addChild(hand1)
+            let hand2 = SKSpriteNode(color: UIColor(red: 0.88, green: 0.34, blue: 0.24, alpha: 1), size: CGSize(width: 9, height: 2))
+            hand2.anchorPoint = CGPoint(x: 0, y: 0.5)
+            hand2.position = clock.position
+            propLayer.addChild(hand2)
+
+            // Large Studio Window showing outdoor sky + distant skyline + curtains
+            let winRect = CGRect(x: 214, y: groundY + 124, width: 132, height: 102)
             let winNode = SKShapeNode(rect: winRect, cornerRadius: 6)
             winNode.fillColor = state.timeSlot.isDark
                 ? UIColor(red: 0.10, green: 0.13, blue: 0.26, alpha: 1)
@@ -376,72 +460,117 @@ final class WokWorldScene: SKScene, WokWorldCommandHandler {
             winNode.strokeColor = ink
             winNode.lineWidth = 3.0
             propLayer.addChild(winNode)
-            // Window mullions
-            let crossV = SKSpriteNode(color: ink, size: CGSize(width: 2.5, height: 82))
+            // Mini skyline inside window
+            for (bx, bw, bh) in [(224.0, 26.0, 38.0), (254.0, 32.0, 52.0), (292.0, 24.0, 42.0), (318.0, 20.0, 30.0)] as [(CGFloat, CGFloat, CGFloat)] {
+                let miniB = SKSpriteNode(
+                    color: state.timeSlot.isDark ? UIColor(red: 0.16, green: 0.18, blue: 0.30, alpha: 1) : UIColor(red: 0.44, green: 0.56, blue: 0.72, alpha: 0.75),
+                    size: CGSize(width: bw, height: bh)
+                )
+                miniB.anchorPoint = .zero
+                miniB.position = CGPoint(x: bx, y: winRect.minY + 2)
+                propLayer.addChild(miniB)
+            }
+            let crossV = SKSpriteNode(color: ink, size: CGSize(width: 2.5, height: 102))
             crossV.position = CGPoint(x: winRect.midX, y: winRect.midY)
             propLayer.addChild(crossV)
-            let crossH = SKSpriteNode(color: ink, size: CGSize(width: 112, height: 2.5))
+            let crossH = SKSpriteNode(color: ink, size: CGSize(width: 132, height: 2.5))
             crossH.position = CGPoint(x: winRect.midX, y: winRect.midY)
             propLayer.addChild(crossH)
 
+            // Kitchen upper wall shelf with jars & noodle cup
+            let shelf = SKShapeNode(rect: CGRect(x: 382, y: groundY + 132, width: 112, height: 10), cornerRadius: 3)
+            shelf.fillColor = UIColor(red: 0.64, green: 0.46, blue: 0.30, alpha: 1)
+            shelf.strokeColor = ink
+            shelf.lineWidth = 2.0
+            propLayer.addChild(shelf)
+            for (jx, jc) in [(396.0, UIColor(red: 0.94, green: 0.38, blue: 0.28, alpha: 1)), (424.0, UIColor(red: 0.96, green: 0.78, blue: 0.32, alpha: 1)), (452.0, UIColor(red: 0.36, green: 0.68, blue: 0.52, alpha: 1))] as [(CGFloat, UIColor)] {
+                let jar = SKShapeNode(rect: CGRect(x: jx, y: groundY + 142, width: 18, height: 22), cornerRadius: 4)
+                jar.fillColor = jc
+                jar.strokeColor = ink
+                jar.lineWidth = 1.8
+                propLayer.addChild(jar)
+            }
+
             // Optional Fairy Lights Upgrade
             if state.ownedUpgrades.contains(.fairyLights) {
-                for lx in stride(from: CGFloat(45), to: w - 35, by: 36) {
-                    let bulb = SKShapeNode(circleOfRadius: 4.5)
+                for lx in stride(from: CGFloat(38), to: w - 30, by: 36) {
+                    let bulb = SKShapeNode(circleOfRadius: 4.8)
                     bulb.fillColor = UIColor(red: 1.0, green: 0.86, blue: 0.42, alpha: 1)
                     bulb.strokeColor = ink
                     bulb.lineWidth = 1.2
+                    bulb.zPosition = 45
                     bulb.position = CGPoint(x: lx, y: h - 38 + sin(lx * 0.04) * 6)
                     propLayer.addChild(bulb)
                 }
             }
 
-            // Interactive Prop 1: Bed (Lv1/Lv2/Lv3)
+            // Interactive Prop 1: Bed (Lv1/Lv2/Lv3) + Pillow & Blanket detail
             let bedColor: UIColor = state.bedLevel == 3
                 ? UIColor(red: 0.92, green: 0.88, blue: 0.98, alpha: 1)
-                : (state.bedLevel == 2 ? UIColor(red: 0.45, green: 0.62, blue: 0.78, alpha: 1) : UIColor(red: 0.54, green: 0.56, blue: 0.60, alpha: 1))
+                : (state.bedLevel == 2 ? UIColor(red: 0.45, green: 0.62, blue: 0.78, alpha: 1) : UIColor(red: 0.54, green: 0.58, blue: 0.66, alpha: 1))
+            let bedH: CGFloat = state.bedLevel == 1 ? 36 : 50
             addInteractiveProp(
                 name: "action:\(ActionKind.sleep.rawValue)",
-                rect: CGRect(x: 42, y: groundY + 4, width: 128, height: state.bedLevel == 1 ? 30 : 46),
+                rect: CGRect(x: 34, y: groundY + 4, width: 132, height: bedH),
                 fill: bedColor,
                 label: "🛏️ Lv.\(state.bedLevel)"
             )
+            let pillow = SKShapeNode(rect: CGRect(x: 42, y: groundY + bedH, width: 34, height: 14), cornerRadius: 6)
+            pillow.fillColor = UIColor(red: 0.99, green: 0.97, blue: 0.94, alpha: 1)
+            pillow.strokeColor = ink
+            pillow.lineWidth = 2.0
+            pillow.zPosition = 32
+            propLayer.addChild(pillow)
 
-            // Interactive Prop 2: PC Desk (Lv1/Lv2/Lv3)
+            // Interactive Prop 2: PC Desk (Lv1/Lv2/Lv3) + Monitor & Code Lines
             let deskFill = state.deskLevel == 3
                 ? UIColor(red: 0.20, green: 0.24, blue: 0.34, alpha: 1)
                 : UIColor(red: 0.68, green: 0.52, blue: 0.36, alpha: 1)
             addInteractiveProp(
                 name: "action:\(ActionKind.codeSideProject.rawValue)",
-                rect: CGRect(x: 220, y: groundY + 4, width: 118, height: 52),
+                rect: CGRect(x: 214, y: groundY + 4, width: 126, height: 54),
                 fill: deskFill,
                 label: "💻 Lv.\(state.deskLevel)"
             )
-            // Monitor glow
-            let screenW: CGFloat = state.deskLevel >= 2 ? 64 : 36
-            let monitor = SKShapeNode(rect: CGRect(x: 279 - screenW / 2, y: groundY + 58, width: screenW, height: 32), cornerRadius: 4)
-            monitor.fillColor = UIColor(red: 0.34, green: 0.82, blue: 0.96, alpha: 0.92)
+            let screenW: CGFloat = state.deskLevel >= 2 ? 68 : 42
+            let monitor = SKShapeNode(rect: CGRect(x: 277 - screenW / 2, y: groundY + 60, width: screenW, height: 34), cornerRadius: 5)
+            monitor.fillColor = UIColor(red: 0.22, green: 0.72, blue: 0.88, alpha: 0.96)
             monitor.strokeColor = ink
             monitor.lineWidth = 2.4
+            monitor.zPosition = 32
             propLayer.addChild(monitor)
+            // Tiny code lines on monitor
+            for row in 0..<3 {
+                let line = SKSpriteNode(color: .white.withAlphaComponent(0.85), size: CGSize(width: screenW * (row == 1 ? 0.52 : 0.70), height: 2.5))
+                line.position = CGPoint(x: 277 - 2, y: groundY + 84 - CGFloat(row * 8))
+                line.zPosition = 33
+                propLayer.addChild(line)
+            }
 
-            // Interactive Prop 3: Wok Kitchenette (Lv1/Lv2/Lv3)
+            // Interactive Prop 3: Wok Kitchenette (Lv1/Lv2/Lv3) + Cast-Iron Wok Pan on Stove!
             let kitchenFill = state.kitchenLevel == 3
                 ? UIColor(red: 0.88, green: 0.44, blue: 0.28, alpha: 1)
                 : UIColor(red: 0.78, green: 0.76, blue: 0.72, alpha: 1)
             addInteractiveProp(
                 name: "action:\(ActionKind.cookMeal.rawValue)",
-                rect: CGRect(x: 382, y: groundY + 4, width: 116, height: 58),
+                rect: CGRect(x: 378, y: groundY + 4, width: 122, height: 58),
                 fill: kitchenFill,
                 label: "🍳 Lv.\(state.kitchenLevel)"
             )
+            let stoveWok = SKShapeNode(rect: CGRect(x: 404, y: groundY + 62, width: 48, height: 14), cornerRadius: 7)
+            stoveWok.fillColor = UIColor(red: 0.18, green: 0.20, blue: 0.24, alpha: 1)
+            stoveWok.strokeColor = ink
+            stoveWok.lineWidth = 2.2
+            stoveWok.zPosition = 32
+            propLayer.addChild(stoveWok)
 
             // Optional Monstera Plant Decor
             if state.ownedUpgrades.contains(.plantDecor) {
-                let pot = SKShapeNode(rect: CGRect(x: 180, y: groundY + 4, width: 26, height: 26), cornerRadius: 5)
+                let pot = SKShapeNode(rect: CGRect(x: 176, y: groundY + 4, width: 26, height: 26), cornerRadius: 5)
                 pot.fillColor = UIColor(red: 0.80, green: 0.44, blue: 0.28, alpha: 1)
                 pot.strokeColor = ink
                 pot.lineWidth = 2.0
+                pot.zPosition = 32
                 propLayer.addChild(pot)
                 let leafOffsets: [CGFloat] = [-10.0, 0.0, 10.0]
                 for offset in leafOffsets {
@@ -449,7 +578,8 @@ final class WokWorldScene: SKScene, WokWorldCommandHandler {
                     leaf.fillColor = UIColor(red: 0.24, green: 0.62, blue: 0.36, alpha: 1)
                     leaf.strokeColor = ink
                     leaf.lineWidth = 1.8
-                    leaf.position = CGPoint(x: 193 + offset, y: groundY + 42)
+                    leaf.zPosition = 33
+                    leaf.position = CGPoint(x: 189 + offset, y: groundY + 42)
                     propLayer.addChild(leaf)
                 }
             }
@@ -458,7 +588,7 @@ final class WokWorldScene: SKScene, WokWorldCommandHandler {
             if state.ownedUpgrades.contains(.vinylPlayer) {
                 addInteractiveProp(
                     name: "action:\(ActionKind.chillDecor.rawValue)",
-                    rect: CGRect(x: 168, y: groundY + 68, width: 42, height: 22),
+                    rect: CGRect(x: 166, y: groundY + 68, width: 42, height: 22),
                     fill: UIColor(red: 0.32, green: 0.24, blue: 0.22, alpha: 1),
                     label: "🎵"
                 )
@@ -649,9 +779,11 @@ final class WokWorldScene: SKScene, WokWorldCommandHandler {
 
         let badgeBg = SKShapeNode(rectOf: CGSize(width: max(56, badge.frame.width + 14), height: 22), cornerRadius: 7)
         badgeBg.name = name
-        badgeBg.fillColor = ink.withAlphaComponent(0.68)
+        badgeBg.fillColor = ink.withAlphaComponent(0.74)
         badgeBg.strokeColor = .clear
         badgeBg.position = badge.position
+        badgeBg.zPosition = 35
+        badge.zPosition = 36
 
         propLayer.addChild(shape)
         propLayer.addChild(badgeBg)

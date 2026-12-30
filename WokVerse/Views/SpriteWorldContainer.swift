@@ -11,7 +11,7 @@ struct SpriteWorldContainer: UIViewRepresentable {
 
     func makeUIView(context: Context) -> SKView {
         let view = SKView()
-        view.ignoresSiblingOrder = true
+        view.ignoresSiblingOrder = false
         view.allowsTransparency = false
         view.preferredFramesPerSecond = 60
 
