@@ -22,10 +22,14 @@ struct ShopUpgradesSheet: View {
                     if segment == 0 {
                         ForEach(GameCatalog.items) { item in
                             HStack(spacing: 12) {
-                                Image(systemName: item.iconName)
-                                    .font(.title3)
-                                    .foregroundStyle(.orange)
-                                    .frame(width: 30)
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(Color.orange.opacity(0.14))
+                                        .frame(width: 38, height: 38)
+                                    Image(systemName: item.iconName)
+                                        .font(.headline)
+                                        .foregroundStyle(.orange)
+                                }
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(L10n.tr(item.id.nameKey)).font(.subheadline.bold())
                                     Text(L10n.tr(item.id.descKey)).font(.caption).foregroundStyle(.secondary)
@@ -38,16 +42,21 @@ struct ShopUpgradesSheet: View {
                                 .tint(engine.state.cash >= item.price ? .orange : .gray)
                                 .disabled(engine.state.cash < item.price)
                             }
+                            .padding(.vertical, 2)
                         }
                     } else if segment == 1 {
                         ForEach(GameCatalog.upgrades) { upg in
                             let owned = engine.state.ownedUpgrades.contains(upg.id)
                             let reqMet = upg.requires == nil || engine.state.ownedUpgrades.contains(upg.requires!)
                             HStack(spacing: 12) {
-                                Image(systemName: upg.iconName)
-                                    .font(.title3)
-                                    .foregroundStyle(owned ? .green : .indigo)
-                                    .frame(width: 30)
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill((owned ? Color.green : Color.indigo).opacity(0.14))
+                                        .frame(width: 38, height: 38)
+                                    Image(systemName: upg.iconName)
+                                        .font(.headline)
+                                        .foregroundStyle(owned ? .green : .indigo)
+                                }
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(L10n.tr(upg.id.nameKey)).font(.subheadline.bold())
                                     Text(L10n.tr(upg.id.descKey)).font(.caption).foregroundStyle(.secondary)
@@ -57,6 +66,9 @@ struct ShopUpgradesSheet: View {
                                     Text(L10n.tr("common.owned"))
                                         .font(.caption.bold())
                                         .foregroundStyle(.green)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Color.green.opacity(0.14), in: Capsule())
                                 } else {
                                     Button("$\(upg.price)") {
                                         engine.buyUpgrade(upg.id)
@@ -66,6 +78,7 @@ struct ShopUpgradesSheet: View {
                                     .disabled(!reqMet || engine.state.cash < upg.price)
                                 }
                             }
+                            .padding(.vertical, 2)
                         }
                     } else {
                         ForEach(OutfitID.allCases) { outfit in
@@ -75,7 +88,9 @@ struct ShopUpgradesSheet: View {
                                 Image(uiImage: WokCharacterRenderer.playerPortrait(outfit: outfit, face: .happy))
                                     .resizable()
                                     .scaledToFit()
-                                    .frame(width: 44, height: 44)
+                                    .frame(width: 46, height: 46)
+                                    .clipShape(Circle())
+                                    .overlay(Circle().stroke(equipped ? Color.orange : Color.secondary.opacity(0.25), lineWidth: 1.8))
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(L10n.tr(outfit.nameKey)).font(.subheadline.bold())
                                     Text(L10n.tr(outfit.descKey)).font(.caption).foregroundStyle(.secondary)
@@ -85,6 +100,9 @@ struct ShopUpgradesSheet: View {
                                     Text(L10n.tr("common.equipped"))
                                         .font(.caption.bold())
                                         .foregroundStyle(.green)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(Color.green.opacity(0.14), in: Capsule())
                                 } else if owned {
                                     Button(L10n.tr("common.equip")) {
                                         engine.buyOrEquipOutfit(outfit)
@@ -99,6 +117,7 @@ struct ShopUpgradesSheet: View {
                                     .disabled(engine.state.cash < outfit.price)
                                 }
                             }
+                            .padding(.vertical, 2)
                         }
                     }
                 }
@@ -133,11 +152,14 @@ struct TownSkillsSheet: View {
                                 Text("Lv.\(engine.state.skillLevel(for: skill))")
                                     .font(.caption.bold())
                                     .foregroundStyle(.orange)
+                                    .padding(.horizontal, 7)
+                                    .padding(.vertical, 2)
+                                    .background(Color.orange.opacity(0.14), in: Capsule())
                             }
                             ProgressView(value: engine.state.skillProgress(for: skill))
                                 .tint(.orange)
                         }
-                        .padding(.vertical, 2)
+                        .padding(.vertical, 3)
                     }
                 }
 
@@ -149,6 +171,8 @@ struct TownSkillsSheet: View {
                                 .resizable()
                                 .scaledToFit()
                                 .frame(width: 48, height: 48)
+                                .clipShape(Circle())
+                                .overlay(Circle().stroke(Color.orange.opacity(0.45), lineWidth: 1.5))
                             VStack(alignment: .leading, spacing: 3) {
                                 HStack {
                                     Text(L10n.tr(npc.id.nameKey)).font(.subheadline.bold())
@@ -176,9 +200,10 @@ struct TownSkillsSheet: View {
                                 dismiss()
                             }
                             .buttonStyle(.bordered)
-                            .font(.caption)
+                            .tint(.orange)
+                            .font(.caption.bold())
                         }
-                        .padding(.vertical, 2)
+                        .padding(.vertical, 3)
                     }
                 }
             }
@@ -213,10 +238,14 @@ struct BagSheet: View {
                     List(ownedItems) { item in
                         let qty = engine.state.inventory[item.id, default: 0]
                         HStack(spacing: 12) {
-                            Image(systemName: item.iconName)
-                                .font(.title3)
-                                .foregroundStyle(.orange)
-                                .frame(width: 28)
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(Color.orange.opacity(0.14))
+                                    .frame(width: 36, height: 36)
+                                Image(systemName: item.iconName)
+                                    .font(.headline)
+                                    .foregroundStyle(.orange)
+                            }
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("\(L10n.tr(item.id.nameKey)) ×\(qty)")
                                     .font(.subheadline.bold())
@@ -237,6 +266,7 @@ struct BagSheet: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
+                        .padding(.vertical, 2)
                     }
                 }
             }
@@ -271,6 +301,8 @@ struct JournalSettingsSheet: View {
                         .resizable()
                         .scaledToFit()
                         .frame(width: 58, height: 58)
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(Color.orange.opacity(0.65), lineWidth: 2))
 
                         VStack(alignment: .leading, spacing: 4) {
                             TextField(L10n.tr("settings.namePlaceholder"), text: $nameDraft)
@@ -282,6 +314,7 @@ struct JournalSettingsSheet: View {
                         }
                     }
                     Toggle(L10n.tr("settings.sound"), isOn: $engine.soundEnabled)
+                        .tint(.orange)
                 }
 
                 Section(L10n.tr("section.journal")) {
@@ -348,10 +381,17 @@ struct NPCInteractionSheet: View {
 
         NavigationStack {
             VStack(spacing: 14) {
-                Image(uiImage: WokCharacterRenderer.npcPortrait(id: npcID))
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 96, height: 96)
+                ZStack {
+                    Circle()
+                        .fill(Color.orange.opacity(0.16))
+                        .frame(width: 108, height: 108)
+                    Image(uiImage: WokCharacterRenderer.npcPortrait(id: npcID))
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 96, height: 96)
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(Color.orange.opacity(0.65), lineWidth: 2.2))
+                }
 
                 VStack(spacing: 4) {
                     Text(L10n.tr(npcID.nameKey))
@@ -373,7 +413,11 @@ struct NPCInteractionSheet: View {
                     .multilineTextAlignment(.center)
                     .padding()
                     .frame(maxWidth: .infinity)
-                    .background(Color(red: 0.97, green: 0.95, blue: 0.90), in: RoundedRectangle(cornerRadius: 14))
+                    .background(Color.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(Color.orange.opacity(0.26), lineWidth: 1)
+                    )
                     .padding(.horizontal)
 
                 Text(L10n.tr(npcID.perkKey))
@@ -426,54 +470,93 @@ struct NPCInteractionSheet: View {
     }
 }
 
-// MARK: - 6. Comic Slice-of-Life Event Modal
+// MARK: - 6. Storybook Slice-of-Life Event Modal
 
 struct LifeEventOverlayCard: View {
     let event: LifeEvent
     @ObservedObject var engine: GameEngine
 
+    private let cardTop = Color(red: 0.19, green: 0.16, blue: 0.25)
+    private let cardBot = Color(red: 0.13, green: 0.11, blue: 0.18)
+    private let warmCream = Color(red: 0.99, green: 0.96, blue: 0.90)
+    private let accentAmber = Color(red: 0.96, green: 0.57, blue: 0.24)
+    private let accentTerracotta = Color(red: 0.84, green: 0.36, blue: 0.20)
+
     var body: some View {
         ZStack {
-            Color.black.opacity(0.45).ignoresSafeArea()
+            Color.black.opacity(0.62).ignoresSafeArea()
 
             VStack(spacing: 14) {
                 if let speaker = event.speakerNPC {
                     Image(uiImage: WokCharacterRenderer.npcPortrait(id: speaker))
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 78, height: 78)
+                        .frame(width: 82, height: 82)
+                        .clipShape(Circle())
+                        .overlay(
+                            Circle()
+                                .strokeBorder(
+                                    LinearGradient(
+                                        colors: [Color(red: 1.0, green: 0.86, blue: 0.50), accentAmber],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    ),
+                                    lineWidth: 2.4
+                                )
+                        )
+                        .shadow(color: accentAmber.opacity(0.35), radius: 10, y: 2)
                 }
 
                 Text(L10n.tr(event.titleKey))
                     .font(.headline.bold())
+                    .foregroundStyle(warmCream)
                     .multilineTextAlignment(.center)
 
                 Text(L10n.tr(event.bodyKey))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color(red: 0.84, green: 0.80, blue: 0.75))
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
 
-                VStack(spacing: 8) {
+                VStack(spacing: 9) {
                     ForEach(event.choices) { choice in
                         Button {
                             engine.resolveEvent(choice: choice)
                         } label: {
                             Text(L10n.tr(choice.labelKey))
                                 .font(.subheadline.bold())
+                                .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 11)
+                                .padding(.vertical, 12)
+                                .padding(.horizontal, 12)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                        .fill(
+                                            LinearGradient(
+                                                colors: [accentAmber, accentTerracotta],
+                                                startPoint: .top,
+                                                endPoint: .bottom
+                                            )
+                                        )
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                        .stroke(Color(red: 1.0, green: 0.88, blue: 0.58).opacity(0.55), lineWidth: 1)
+                                )
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.orange)
                     }
                 }
             }
-            .padding(20)
-            .background(Color(red: 0.99, green: 0.98, blue: 0.95), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .stroke(Color(red: 0.12, green: 0.12, blue: 0.16), lineWidth: 2.2)
+            .padding(22)
+            .background(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(LinearGradient(colors: [cardTop, cardBot], startPoint: .top, endPoint: .bottom))
             )
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(Color(red: 1.0, green: 0.86, blue: 0.60).opacity(0.38), lineWidth: 1.6)
+            )
+            .shadow(color: Color.black.opacity(0.55), radius: 22, y: 10)
             .padding(.horizontal, 24)
         }
     }
