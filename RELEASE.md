@@ -10,7 +10,7 @@ Single-target iPhone 2D life-simulation game (`WokVerse.xcodeproj` / scheme `Wok
 - **Localization**: Native 9 languages (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `ar` RTL, `es`, `fr`, `de`) via `Localizable.xcstrings` and `InfoPlist.xcstrings`
 - **Privacy**: `PrivacyInfo.xcprivacy` (`NSPrivacyTracking = false`, zero collected data), `ITSAppUsesNonExemptEncryption = false`
 - **Support & Privacy URLs**: `https://kuris.cloud/wokverse/` · `https://kuris.cloud/wokverse/privacy.html` · `support@kuris.cloud`
-- **Toolchain**: `macos-15`, Xcode 26.x, Fastlane `2.241.0`, Ruby `3.3`
+- **Toolchain**: `macos-26`, Xcode 26.x, Fastlane `2.241.0`, Ruby `3.3`
 - **Private signing store**: `Rookiei1/nofap-signing`, branch `signing-assets-v2`, Distribution certificate `WUS3HDT696`
 
 ## Required Repository Secrets (identical to Filter / NoFap)
